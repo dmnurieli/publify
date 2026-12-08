@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# publify launcher (bash 3.2+). `publify --help` lists the commands.
+set -u
+SELF="$0"
+while [ -L "$SELF" ]; do
+  T="$(readlink "$SELF")"
+  case "$T" in /*) SELF="$T" ;; *) SELF="$(dirname "$SELF")/$T" ;; esac
+done
+HERE="$(cd "$(dirname "$SELF")" && pwd)"
+PY=""
+for c in "${PUBLIFY_PYTHON:-}" /opt/homebrew/bin/python3 /usr/local/bin/python3 /usr/bin/python3 python3; do
+  [ -n "$c" ] && command -v "$c" >/dev/null 2>&1 && { PY="$c"; break; }
+done
+if [ -z "$PY" ]; then echo "publify: python3 not found" >&2; exit 2; fi
+
+if [ "${1:-}" = "guard" ]; then
+  # Agent hook: runs on every shell call of every session, so skip python unless the payload
+  # can concern git, gh, a GitHub MCP tool or a session start.
+  IN="$(cat)"
+  case " $* " in *" --event session "*) ;; *)
+    case "$IN" in
+      *[Gg][Ii][Tt]*|*[Gg][Hh]' '*|*[Gg][Hh]'"'*|*mcp__*|*SessionStart*|*PUBLIFY_*|*hooksPath*|*eval*) ;;
+      *) exit 0 ;;
+    esac ;;
+  esac
+  printf '%s' "$IN" | "$PY" -I "$HERE/publify.py" "$@"
+  exit $?
+fi
+exec "$PY" -I "$HERE/publify.py" "$@"
